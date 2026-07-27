@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/bt-joy/mapping.schema.json",
+  "title": "bt-joy mapping.yaml",
+  "description": "Schema for bt-joy joystick channel mapping files.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "joystick_mapping": {
+      "type": "string",
+      "description": "Preset validation mode for the first four control channels.",
+      "default": "custom",
+      "enum": [
+        "custom",
+        "AETR1234",
+        "TAER1234",
+        "RETA1234"
+      ]
+    },
+    "channels": {
+      "type": "array",
+      "description": "Ordered output channel definitions. Each item creates one packed channel value.",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/channel"
+      }
+    }
+  },
+  "$defs": {
+    "channelBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable channel name used in logs/debug output."
+        },
+        "source": {
+          "type": "string",
+          "description": "Input source for the channel.",
+          "enum": [
+            "axis",
+            "button",
+            "constant"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "description": "Joystick axis or button index as reported by the Linux joystick device.",
+          "minimum": 0
+        },
+        "value": {
+          "type": "integer",
+          "description": "Fixed channel value for constant channels. Runtime output is clamped to 0..65535.",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "in_min": {
+          "type": "integer",
+          "description": "Raw axis value that maps to the low output side.",
+          "default": -32767
+        },
+        "in_max": {
+          "type": "integer",
+          "description": "Raw axis value that maps to the high output side.",
+          "default": 32767
+        },
+        "out_min": {
+          "type": "integer",
+          "description": "Output value when the normalized axis is at its low end.",
+          "default": 1000,
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "out_max": {
+          "type": "integer",
+          "description": "Output value when the normalized axis is at its high end.",
+          "default": 2000,
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "deadband": {
+          "type": "number",
+          "description": "Centered output-value width to snap to the output center.",
+          "default": 0.0,
+          "minimum": 0.0
+        },
+        "invert": {
+          "type": "boolean",
+          "description": "Flip the signed axis direction before output scaling.",
+          "default": false
+        },
+        "off": {
+          "type": "integer",
+          "description": "Output value when the button is released. Runtime output is clamped to 0..65535.",
+          "default": 1000,
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "on": {
+          "type": "integer",
+          "description": "Output value when the button is pressed. Runtime output is clamped to 0..65535.",
+          "default": 2000,
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "source"
+      ]
+    },
+    "axisChannel": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/channelBase"
+        },
+        {
+          "properties": {
+            "source": {
+              "const": "axis"
+            }
+          },
+          "required": [
+            "source",
+            "index"
+          ]
+        }
+      ]
+    },
+    "buttonChannel": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/channelBase"
+        },
+        {
+          "properties": {
+            "source": {
+              "const": "button"
+            }
+          },
+          "required": [
+            "source",
+            "index"
+          ]
+        }
+      ]
+    },
+    "constantChannel": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/channelBase"
+        },
+        {
+          "properties": {
+            "source": {
+              "const": "constant"
+            }
+          },
+          "required": [
+            "source",
+            "value"
+          ]
+        }
+      ]
+    },
+    "channel": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/axisChannel"
+        },
+        {
+          "$ref": "#/$defs/buttonChannel"
+        },
+        {
+          "$ref": "#/$defs/constantChannel"
+        }
+      ]
+    }
+  }
+}

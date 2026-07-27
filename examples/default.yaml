@@ -1,0 +1,41 @@
+# AETR1234
+# | Channel | Meaning          |
+# | ------- | ---------------- |
+# | A       | Roll (Aileron)   |
+# | E       | Pitch (Elevator) |
+# | T       | Throttle         |
+# | R       | Yaw (Rudder)     |
+# | aux1       | arm     |
+
+# Top-level settings follow the redesigned client config model.
+device_path: /dev/input/js0
+joystick_name: "STMicroelectronics BETAFPV Joystick" #"Xbox Wireless Controller"
+mapping_path: default_mapping.yaml
+poll_rate_hz: 50
+keep_alive_rate_hz: 1.0
+keep_alive_timeout_sec: 1.0
+high_latency_threshold_ms: 50.0
+backend:
+  type: mavlink
+  config:
+    connection: udpout:127.0.0.1:14550
+    source_system: 255
+    source_component: 0
+    target_system: 1
+    target_component: 1
+    heartbeat_rate_hz: 1.0
+    channel_count: 18
+notification_publisher:
+  - console
+  - module: ../bt_joy/client/plugins/notification_notify2.py
+    config:
+      app_name: bt-joy
+      timeout_ms: 5000
+      icon_by_severity:
+        error: dialog-error
+        warning: dialog-warning
+        info: dialog-information
+server_event_handler:
+  module: server_events_stdout
+  config: {}
+log_level: INFO
