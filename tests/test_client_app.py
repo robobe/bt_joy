@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from bt_joy.client.runtime.alerts import InMemoryNotificationPublisher, JoystickAlertMonitor
 from bt_joy.client.runtime.app import ClientApplication
+from bt_joy.client.runtime.keep_alive import KeepAliveEvent
 from bt_joy.client.runtime.keep_alive import KeepAliveService
 from bt_joy.client.config.models import ChannelConfig, ClientConfig, JoystickState
 from bt_joy.udp.transport import UdpPacket
@@ -90,6 +91,28 @@ class FakeServerEventHandler:
         payload: dict[str, Any],
     ) -> None:
         self.events.append((sequence, timestamp_us, name, payload))
+
+
+class FakeBackend:
+    def __init__(self, events: list[list[object]]) -> None:
+        self.events = events
+        self.sent_channels: list[list[int]] = []
+
+    def __enter__(self) -> "FakeBackend":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        pass
+
+    def send_channels(self, channels: list[int], sequence: int, timestamp_us: int) -> None:
+        _ = (sequence, timestamp_us)
+        self.sent_channels.append(channels)
+
+    def tick(self, now: float, timestamp_us: int) -> list[object]:
+        _ = (now, timestamp_us)
+        if self.events:
+            return self.events.pop(0)
+        return []
 
 
 class ClientApplicationTest(unittest.TestCase):
@@ -183,6 +206,67 @@ class ClientApplicationTest(unittest.TestCase):
 
         self.assertTrue(
             any(event.subject == "joystick.no_server" and event.active for event in publisher.events)
+        )
+
+    def test_mavlink_backend_timeout_event_publishes_no_server(self) -> None:
+        config = ClientConfig(
+            device_path="/dev/input/js0",
+            mapping_path="mapping.yaml",
+            poll_rate_hz=50.0,
+            server_host="127.0.0.1",
+            server_port=9000,
+            keep_alive_rate_hz=1.0,
+            keep_alive_timeout_sec=0.5,
+        )
+        publisher = InMemoryNotificationPublisher()
+        app = ClientApplication(
+            config=config,
+            channels=(ChannelConfig(name="roll", source="constant", value=1500),),
+            joystick_factory=lambda: FakeJoystick(),
+            backend=FakeBackend(
+                [[KeepAliveEvent(kind="timeout", message="mavlink server heartbeat timed out")]]
+            ),
+            alerts=JoystickAlertMonitor(publisher),
+            server_event_handler=FakeServerEventHandler(),
+            clock=FakeClock(),
+        )
+
+        app.run_once(FakeJoystick(), now=1.0)
+
+        self.assertEqual(len(publisher.events), 1)
+        self.assertEqual(publisher.events[0].subject, "joystick.no_server")
+        self.assertTrue(publisher.events[0].active)
+        self.assertEqual(publisher.events[0].message, "mavlink server heartbeat timed out")
+
+    def test_mavlink_backend_healthy_event_clears_no_server(self) -> None:
+        config = ClientConfig(
+            device_path="/dev/input/js0",
+            mapping_path="mapping.yaml",
+            poll_rate_hz=50.0,
+            server_host="127.0.0.1",
+            server_port=9000,
+            keep_alive_rate_hz=1.0,
+            keep_alive_timeout_sec=0.5,
+        )
+        publisher = InMemoryNotificationPublisher()
+        app = ClientApplication(
+            config=config,
+            channels=(ChannelConfig(name="roll", source="constant", value=1500),),
+            joystick_factory=lambda: FakeJoystick(),
+            backend=FakeBackend(
+                [[KeepAliveEvent(kind="timeout")], [KeepAliveEvent(kind="healthy")]]
+            ),
+            alerts=JoystickAlertMonitor(publisher),
+            server_event_handler=FakeServerEventHandler(),
+            clock=FakeClock(),
+        )
+
+        app.run_once(FakeJoystick(), now=1.0)
+        app.run_once(FakeJoystick(), now=1.1)
+
+        self.assertEqual(
+            [(event.subject, event.active) for event in publisher.events],
+            [("joystick.no_server", True), ("joystick.no_server", False)],
         )
 
     def test_server_adapter_event_reaches_handler(self) -> None:

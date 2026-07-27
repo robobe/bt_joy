@@ -58,8 +58,8 @@ log_level: INFO
 | `poll_rate_hz` | Yes | Joystick polling rate and channel-frame send rate. Must be greater than zero. |
 | `server_host` | Yes | UDP server host or IP address. |
 | `server_port` | Yes | UDP server port. Must be an integer. |
-| `keep_alive_rate_hz` | Yes | Rate for keep alive requests sent to the server. Must be greater than zero. |
-| `keep_alive_timeout_sec` | Yes | Time without a keep alive response before the client reports the server as unavailable. Must be greater than zero. |
+| `keep_alive_rate_hz` | Yes | Rate for UDP keep alive requests sent to the server. Must be greater than zero. |
+| `keep_alive_timeout_sec` | Yes | Time without a UDP keep alive response or MAVLink server heartbeat before the client reports the server as unavailable. Must be greater than zero. |
 | `high_latency_threshold_ms` | No | Keep alive round-trip latency threshold used for high-latency alerts. Defaults to `100.0` and must be zero or greater. |
 | `notification_publisher` | No | Runtime plugin or plugin list for client health notifications. The built-in value is `console`. Defaults to `console`. |
 | `server_event_handler` | No | Runtime plugin for best-effort server events received over UDP. Accepts a mapping with `module` and `config`, or the legacy string alias `server_events_stdout`. |
@@ -92,11 +92,14 @@ path above resolves to `/etc/bt-joy/betafpv_mapping.yaml`.
 frames are sent. Higher values reduce input delay but increase CPU and network
 traffic. The default config uses `50`, which sends a frame every 20 ms.
 
-`keep_alive_rate_hz` controls how often the client asks the server for a health
-response. `keep_alive_timeout_sec` controls how long the client waits without a
-response before reporting the server as unavailable. Keep the timeout higher
-than the keep alive period so a single dropped UDP packet does not immediately
-mark the server unavailable.
+For the UDP backend, `keep_alive_rate_hz` controls how often the client asks the
+server for a health response. For the MAVLink backend, outgoing heartbeat cadence
+is configured under `backend.config.heartbeat_rate_hz`.
+
+`keep_alive_timeout_sec` controls how long the client waits without server
+communication before reporting the server as unavailable. UDP uses keep alive
+responses. MAVLink uses incoming server `HEARTBEAT` messages from the configured
+`server_heartbeat_source_system` and `server_heartbeat_source_component`.
 
 `high_latency_threshold_ms` does not stop control output. It only marks keep
 alive responses as high latency when their round-trip time is at or above the

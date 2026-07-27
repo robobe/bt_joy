@@ -35,6 +35,24 @@ class ClientBackendLoaderTest(unittest.TestCase):
 
         self.assertIsInstance(backend, MavlinkClientBackend)
 
+    def test_mavlink_backend_uses_top_level_keepalive_timeout(self) -> None:
+        config = _config(BackendConfig("mavlink", {"connection": "udpout:127.0.0.1:14550"}))
+        config = ClientConfig(
+            device_path=config.device_path,
+            mapping_path=config.mapping_path,
+            poll_rate_hz=config.poll_rate_hz,
+            server_host=config.server_host,
+            server_port=config.server_port,
+            keep_alive_rate_hz=config.keep_alive_rate_hz,
+            keep_alive_timeout_sec=2.5,
+            backend=config.backend,
+        )
+
+        backend = create_client_backend(config)
+
+        self.assertIsInstance(backend, MavlinkClientBackend)
+        self.assertEqual(backend.config.server_heartbeat_timeout_s, 2.5)
+
     def test_rejects_unknown_backend(self) -> None:
         with self.assertRaisesRegex(BackendLoadError, "unsupported"):
             create_client_backend(_config(BackendConfig("bad", {})))

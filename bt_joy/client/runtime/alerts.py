@@ -105,13 +105,20 @@ class JoystickAlertMonitor:
     def connected(self, now: float) -> None:
         self._clear("joystick.disconnected", "joystick input recovered", now)
 
-    def no_server(self, now: float, sequence: int) -> None:
+    def no_server(
+        self,
+        now: float,
+        sequence: int | None = None,
+        message: str | None = None,
+    ) -> None:
+        alert_message = message or f"keepalive seq={sequence} timed out"
+        details = {"sequence": sequence} if sequence is not None else {}
         self._activate(
             "joystick.no_server",
             "error",
-            f"keepalive seq={sequence} timed out",
+            alert_message,
             now,
-            {"sequence": sequence},
+            details,
         )
 
     def server_healthy(self, now: float) -> None:

@@ -16,6 +16,8 @@ def default_backend_config() -> dict[str, Any]:
         "source_component": 0,
         "target_system": 1,
         "target_component": 1,
+        "server_heartbeat_source_system": 254,
+        "server_heartbeat_source_component": 0,
         "heartbeat_rate_hz": 1.0,
         "channel_count": 18,
     }

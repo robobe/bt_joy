@@ -23,13 +23,15 @@ DEFAULT_MAVLINK_BACKEND = {
     "type": "mavlink",
     "config": {
         "connection": "udpout:127.0.0.1:14550",
-        "source_system": 255,
-        "source_component": 0,
-        "target_system": 1,
-        "target_component": 1,
-        "heartbeat_rate_hz": 1.0,
-        "channel_count": 18,
-    },
+            "source_system": 255,
+            "source_component": 0,
+            "target_system": 1,
+            "target_component": 1,
+            "server_heartbeat_source_system": 254,
+            "server_heartbeat_source_component": 0,
+            "heartbeat_rate_hz": 1.0,
+            "channel_count": 18,
+        },
 }
 
 
@@ -140,6 +142,16 @@ class ClientConfigBuilder:
             "source_component": self._optional_int(values, "source_component", 0),
             "target_system": self._optional_int(values, "target_system", 1),
             "target_component": self._optional_int(values, "target_component", 1),
+            "server_heartbeat_source_system": self._optional_int(
+                values,
+                "server_heartbeat_source_system",
+                254,
+            ),
+            "server_heartbeat_source_component": self._optional_int(
+                values,
+                "server_heartbeat_source_component",
+                0,
+            ),
             "heartbeat_rate_hz": self._optional_positive_float(
                 values,
                 "heartbeat_rate_hz",

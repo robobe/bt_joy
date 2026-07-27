@@ -86,8 +86,8 @@ constant.
 | `-c, --config PATH` | none | Client YAML file. The packaged default is used when omitted. |
 | `-d, --device-path PATH` | `device_path` | Linux joystick device to read. |
 | `-f, --poll-rate-hz HZ` | `poll_rate_hz` | Joystick polling and channel frame send rate. |
-| `-k, --keep-alive-rate-hz HZ` | `keep_alive_rate_hz` | Keep alive request rate. |
-| `-t, --keep-alive-timeout-sec SECONDS` | `keep_alive_timeout_sec` | Time without a keep alive response before reporting the server unavailable. |
+| `-k, --keep-alive-rate-hz HZ` | `keep_alive_rate_hz` | UDP keep alive request rate. |
+| `-t, --keep-alive-timeout-sec SECONDS` | `keep_alive_timeout_sec` | Time without UDP keep alive response or MAVLink server heartbeat before reporting the server unavailable. |
 
 ## `jtest` Options
 
@@ -100,7 +100,7 @@ prints again when an axis or button value changes.
 
 ## Config File
 
-The client YAML controls joystick input, mapping, UDP destination, keep alive
+The client YAML controls joystick input, mapping, backend output, keep alive
 health checks, alert publishing, server event handling, and logging.
 
 ```yaml

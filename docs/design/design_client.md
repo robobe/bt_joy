@@ -515,7 +515,7 @@ server_event_handler:
 | `server_host` | string | yes for `run` | none documented | UDP server host or address that receives joystick data packets and keep alive pings. |
 | `server_port` | integer | yes for `run` | none documented | UDP server port used by the packet transport. |
 | `keep_alive_rate_hz` | number | yes for `run` | `-k` | Frequency for sending keep alive ping packets that contain the client timestamp. |
-| `keep_alive_timeout_sec` | number | yes for `run` | `-t` | Time without a keep alive echo before the client reports `joystick.no_server`. |
+| `keep_alive_timeout_sec` | number | yes for `run` | `-t` | Time without a UDP keep alive echo or MAVLink server heartbeat before the client reports `joystick.no_server`. |
 | `high_latency_threshold_ms` | number | no | none documented | Round trip latency threshold for publishing the `joystick.high_latency` warning. |
 | `notification_publisher` | string, mapping, or list | no | `console` | Notification publisher plugin or plugins used for joystick alert events. |
 | `server_event_handler` | mapping or string | no | none documented | Server adapter event runtime plugin. The mapping form uses `module` and `config`; the legacy string alias `server_events_stdout` is still accepted. |

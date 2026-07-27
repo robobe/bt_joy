@@ -11,6 +11,7 @@ from bt_joy.mavlink.dialect import configure_mavlink2_dialect
 from bt_joy.mavlink.heartbeat import HeartbeatScheduler
 from bt_joy.mavlink.models import MavlinkClientConfig
 from bt_joy.mavlink.rc_override import build_rc_override_channels
+from bt_joy.client.runtime.keep_alive import KeepAliveEvent
 
 try:
     from loguru import logger
@@ -36,6 +37,9 @@ class MavlinkClientBackend:
         self.heartbeat = HeartbeatScheduler(config.heartbeat_rate_hz)
         self._connection: object | None = None
         self._warned_channel_limit = False
+        self._monitor_started_at: float | None = None
+        self._last_server_heartbeat_at: float | None = None
+        self._server_timed_out = False
 
     def __enter__(self) -> "MavlinkClientBackend":
         self._connection = self.connection_factory(self.config)
@@ -78,14 +82,20 @@ class MavlinkClientBackend:
             *fields[:supported_channel_count],
         )
 
-    def tick(self, now: float, timestamp_us: int) -> list[object]:
+    def tick(self, now: float, timestamp_us: int) -> list[KeepAliveEvent]:
         _ = timestamp_us
-        if not self.heartbeat.due(now):
-            return []
-        self._send_heartbeat()
-        return []
+        if self._monitor_started_at is None:
+            self._monitor_started_at = now
+        events = self._receive_server_heartbeats(now)
+        self._send_heartbeat(now)
+        timeout_event = self._expire_server_heartbeat(now)
+        if timeout_event is not None:
+            events.append(timeout_event)
+        return events
 
-    def _send_heartbeat(self) -> None:
+    def _send_heartbeat(self, now: float) -> None:
+        if not self.heartbeat.due(now):
+            return
         connection = self._require_connection()
         mavlink = _mavlink_constants(connection)
         connection.mav.heartbeat_send(  # type: ignore[attr-defined]
@@ -94,6 +104,44 @@ class MavlinkClientBackend:
             0,
             0,
             getattr(mavlink, "MAV_STATE_ACTIVE", 4),
+        )
+
+    def _receive_server_heartbeats(self, now: float) -> list[KeepAliveEvent]:
+        connection = self._require_connection()
+        recv_match = getattr(connection, "recv_match", None)
+        if not callable(recv_match):
+            return []
+
+        events: list[KeepAliveEvent] = []
+        while True:
+            message = recv_match(type=["HEARTBEAT"], blocking=False)
+            if message is None:
+                return events
+            if not self._is_configured_server_heartbeat(message):
+                continue
+            first_server_heartbeat = self._last_server_heartbeat_at is None
+            self._last_server_heartbeat_at = now
+            if first_server_heartbeat or self._server_timed_out:
+                self._server_timed_out = False
+                events.append(KeepAliveEvent(kind="healthy"))
+
+    def _expire_server_heartbeat(self, now: float) -> KeepAliveEvent | None:
+        if self._server_timed_out:
+            return None
+        reference_time = self._last_server_heartbeat_at
+        if reference_time is None:
+            reference_time = self._monitor_started_at
+        if reference_time is None:
+            return None
+        if now - reference_time < self.config.server_heartbeat_timeout_s:
+            return None
+        self._server_timed_out = True
+        return KeepAliveEvent(kind="timeout", message="mavlink server heartbeat timed out")
+
+    def _is_configured_server_heartbeat(self, message: object) -> bool:
+        return (
+            _source_system(message) == self.config.server_heartbeat_source_system
+            and _source_component(message) == self.config.server_heartbeat_source_component
         )
 
     def _require_connection(self) -> Any:
@@ -122,6 +170,20 @@ def _default_connection_factory(config: MavlinkClientConfig) -> object:
 def _mavlink_constants(connection: object) -> object:
     mav = getattr(connection, "mav", None)
     return getattr(mav, "mavlink", mav)
+
+
+def _source_system(message: object) -> int:
+    get_src_system = getattr(message, "get_srcSystem", None)
+    if callable(get_src_system):
+        return int(get_src_system())
+    return int(getattr(message, "source_system", 0))
+
+
+def _source_component(message: object) -> int:
+    get_src_component = getattr(message, "get_srcComponent", None)
+    if callable(get_src_component):
+        return int(get_src_component())
+    return int(getattr(message, "source_component", 0))
 
 
 def _rc_override_channel_count(send_method: Callable[..., object], configured_count: int) -> int:

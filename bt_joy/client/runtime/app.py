@@ -128,8 +128,9 @@ class ClientApplication:
             self.alerts.server_healthy(now)
             self.alerts.high_latency(now, event.sequence or 0, event.latency_ms or 0.0)
         elif event.kind == "timeout":
-            _log("error", "keepalive seq={} timed out", event.sequence)
-            self.alerts.no_server(now, event.sequence or 0)
+            message = event.message or f"keepalive seq={event.sequence} timed out"
+            _log("error", "{}", message)
+            self.alerts.no_server(now, event.sequence, message)
         elif event.kind == "malformed":
             _log("warning", "invalid keepalive response: {}", event.message)
         elif event.kind in {"unexpected", "mismatch"}:

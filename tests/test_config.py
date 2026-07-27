@@ -108,6 +108,8 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.backend.type, "mavlink")
         self.assertEqual(config.backend.config["connection"], "udpout:127.0.0.1:14550")
         self.assertEqual(config.backend.config["channel_count"], 18)
+        self.assertEqual(config.backend.config["server_heartbeat_source_system"], 254)
+        self.assertEqual(config.backend.config["server_heartbeat_source_component"], 0)
 
     def test_client_config_builder_parses_explicit_mavlink_backend(self) -> None:
         raw_config = RawYamlConfig(
@@ -121,6 +123,8 @@ class ConfigTest(unittest.TestCase):
                         "connection": "udpout:192.168.1.20:14550",
                         "target_system": 2,
                         "target_component": 3,
+                        "server_heartbeat_source_system": 4,
+                        "server_heartbeat_source_component": 5,
                     },
                 },
             }
@@ -132,6 +136,8 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.backend.config["connection"], "udpout:192.168.1.20:14550")
         self.assertEqual(config.backend.config["target_system"], 2)
         self.assertEqual(config.backend.config["target_component"], 3)
+        self.assertEqual(config.backend.config["server_heartbeat_source_system"], 4)
+        self.assertEqual(config.backend.config["server_heartbeat_source_component"], 5)
 
     def test_client_config_builder_parses_explicit_udp_backend(self) -> None:
         raw_config = RawYamlConfig(

@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from bt_joy.client.backends.mavlink import MavlinkClientBackend
+from bt_joy.client.runtime.keep_alive import KeepAliveEvent
 from bt_joy.mavlink.models import MavlinkClientConfig
 
 
@@ -75,9 +76,29 @@ class _FakeConnection:
     def __init__(self) -> None:
         self.mav = _FakeMav()
         self.closed = False
+        self.messages = []
+        self.recv_calls = []
 
     def close(self) -> None:
         self.closed = True
+
+    def recv_match(self, **kwargs):
+        self.recv_calls.append(kwargs)
+        if self.messages:
+            return self.messages.pop(0)
+        return None
+
+
+class _FakeMessage:
+    def __init__(self, source_system: int = 1, source_component: int = 0) -> None:
+        self._source_system = source_system
+        self._source_component = source_component
+
+    def get_srcSystem(self) -> int:
+        return self._source_system
+
+    def get_srcComponent(self) -> int:
+        return self._source_component
 
 
 class _FakeMav8(_FakeMav):
@@ -172,6 +193,89 @@ class MavlinkClientBackendTest(unittest.TestCase):
                 (6, 8, 0, 0, 4),
                 (6, 8, 0, 0, 4),
             ],
+        )
+
+    def test_server_heartbeat_timeout_starts_from_first_tick(self) -> None:
+        connection = _FakeConnection()
+        config = MavlinkClientConfig(
+            connection="udpout:127.0.0.1:14550",
+            server_heartbeat_timeout_s=1.0,
+        )
+        backend = MavlinkClientBackend(config, connection_factory=lambda _config: connection)
+
+        with backend:
+            self.assertEqual(backend.tick(now=1.0, timestamp_us=100), [])
+            events = backend.tick(now=2.0, timestamp_us=200)
+            later_events = backend.tick(now=3.0, timestamp_us=300)
+
+        self.assertEqual(
+            events,
+            [KeepAliveEvent(kind="timeout", message="mavlink server heartbeat timed out")],
+        )
+        self.assertEqual(later_events, [])
+
+    def test_matching_server_heartbeat_recovers_after_timeout(self) -> None:
+        connection = _FakeConnection()
+        config = MavlinkClientConfig(
+            connection="udpout:127.0.0.1:14550",
+            server_heartbeat_timeout_s=1.0,
+            server_heartbeat_source_system=2,
+            server_heartbeat_source_component=3,
+        )
+        backend = MavlinkClientBackend(config, connection_factory=lambda _config: connection)
+
+        with backend:
+            backend.tick(now=1.0, timestamp_us=100)
+            timeout_events = backend.tick(now=2.0, timestamp_us=200)
+            connection.messages.append(_FakeMessage(source_system=2, source_component=3))
+            recovery_events = backend.tick(now=2.5, timestamp_us=300)
+
+        self.assertEqual(
+            timeout_events,
+            [KeepAliveEvent(kind="timeout", message="mavlink server heartbeat timed out")],
+        )
+        self.assertEqual(recovery_events, [KeepAliveEvent(kind="healthy")])
+
+    def test_first_matching_server_heartbeat_reports_healthy(self) -> None:
+        connection = _FakeConnection()
+        connection.messages.append(_FakeMessage(source_system=2, source_component=3))
+        config = MavlinkClientConfig(
+            connection="udpout:127.0.0.1:14550",
+            server_heartbeat_timeout_s=1.0,
+            server_heartbeat_source_system=2,
+            server_heartbeat_source_component=3,
+        )
+        backend = MavlinkClientBackend(config, connection_factory=lambda _config: connection)
+
+        with backend:
+            events = backend.tick(now=1.0, timestamp_us=100)
+            later_events = backend.tick(now=1.5, timestamp_us=200)
+
+        self.assertEqual(events, [KeepAliveEvent(kind="healthy")])
+        self.assertEqual(later_events, [])
+
+    def test_non_matching_server_heartbeat_does_not_prevent_timeout(self) -> None:
+        connection = _FakeConnection()
+        config = MavlinkClientConfig(
+            connection="udpout:127.0.0.1:14550",
+            server_heartbeat_timeout_s=1.0,
+            server_heartbeat_source_system=2,
+            server_heartbeat_source_component=3,
+        )
+        backend = MavlinkClientBackend(config, connection_factory=lambda _config: connection)
+
+        with backend:
+            backend.tick(now=1.0, timestamp_us=100)
+            connection.messages.append(_FakeMessage(source_system=2, source_component=4))
+            events = backend.tick(now=2.0, timestamp_us=200)
+
+        self.assertEqual(
+            events,
+            [KeepAliveEvent(kind="timeout", message="mavlink server heartbeat timed out")],
+        )
+        self.assertEqual(
+            connection.recv_calls[-1],
+            {"type": ["HEARTBEAT"], "blocking": False},
         )
 
 

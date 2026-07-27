@@ -23,7 +23,7 @@ def create_client_backend(config: ClientConfig) -> ClientBackend:
     if backend_type == "udp":
         return _create_udp_backend(config, backend)
     if backend_type == "mavlink":
-        return MavlinkClientBackend(_build_mavlink_config(backend.config))
+        return MavlinkClientBackend(_build_mavlink_config(config, backend.config))
     raise BackendLoadError(f"unsupported client backend: {backend.type}")
 
 
@@ -39,14 +39,29 @@ def _create_udp_backend(config: ClientConfig, backend: BackendConfig) -> UdpClie
     return UdpClientBackend(UdpTransport(host, port), keepalive)
 
 
-def _build_mavlink_config(values: dict[str, Any]) -> MavlinkClientConfig:
+def _build_mavlink_config(config: ClientConfig, values: dict[str, Any]) -> MavlinkClientConfig:
     return MavlinkClientConfig(
         connection=_required_str(values, "connection"),
         source_system=_optional_int(values, "source_system", 255),
         source_component=_optional_int(values, "source_component", 0),
         target_system=_optional_int(values, "target_system", 1),
         target_component=_optional_int(values, "target_component", 1),
+        server_heartbeat_source_system=_optional_int(
+            values,
+            "server_heartbeat_source_system",
+            1,
+        ),
+        server_heartbeat_source_component=_optional_int(
+            values,
+            "server_heartbeat_source_component",
+            0,
+        ),
         heartbeat_rate_hz=_optional_positive_float(values, "heartbeat_rate_hz", 1.0),
+        server_heartbeat_timeout_s=_optional_positive_float(
+            values,
+            "server_heartbeat_timeout_s",
+            config.keep_alive_timeout_sec,
+        ),
         channel_count=_optional_int(values, "channel_count", 18),
     )
 
